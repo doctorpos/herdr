@@ -945,6 +945,9 @@ impl ClientShellState {
         if self.popup_terminal_id.is_some() {
             return;
         }
+        if self.overlay.is_none() && self.handle_preview_mouse(mouse, outcome) {
+            return;
+        }
         if self.config.mouse_capture
             && !self.replaying_url_click
             && self.overlay.is_none()

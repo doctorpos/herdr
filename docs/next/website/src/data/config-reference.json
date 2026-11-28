@@ -716,6 +716,12 @@
           "description": "Enter keyboard copy mode for the focused pane."
         },
         {
+          "key": "keys.preview_picker",
+          "type": "keybinding",
+          "default": "[\"prefix+i\", \"f8\"]",
+          "description": "Open the interactive preview picker for files, images, and agent tray attachments in the focused pane."
+        },
+        {
           "key": "keys.focus_pane_left",
           "type": "keybinding",
           "default": "\"prefix+h\"",
@@ -1150,6 +1156,70 @@
             "bottom-left",
             "bottom-center",
             "bottom-right"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "preview",
+      "title": "Preview",
+      "keys": [
+        {
+          "key": "ui.preview.enabled",
+          "type": "boolean",
+          "default": "true",
+          "description": "Enable Wikipedia-style floating preview cards for files, images, and agent attachments."
+        },
+        {
+          "key": "ui.preview.trigger",
+          "type": "enum",
+          "default": "\"hover\"",
+          "description": "Pointer trigger mode for opening floating preview cards.",
+          "values": [
+            "hover",
+            "ctrl_hover",
+            "click",
+            "off"
+          ]
+        },
+        {
+          "key": "ui.preview.hover_delay_ms",
+          "type": "integer",
+          "default": "250",
+          "description": "Milliseconds to wait before opening a hovered preview card."
+        },
+        {
+          "key": "ui.preview.close_delay_ms",
+          "type": "integer",
+          "default": "350",
+          "description": "Grace period in milliseconds while moving the pointer from text into the card."
+        },
+        {
+          "key": "ui.preview.max_width",
+          "type": "integer",
+          "default": "78",
+          "description": "Maximum width in cells for the compact floating preview card."
+        },
+        {
+          "key": "ui.preview.max_height",
+          "type": "integer",
+          "default": "24",
+          "description": "Maximum height in cells for the compact floating preview card."
+        },
+        {
+          "key": "ui.preview.images",
+          "type": "boolean",
+          "default": "true",
+          "description": "Render inline 24-bit images inside preview cards."
+        },
+        {
+          "key": "ui.preview.image_mode",
+          "type": "enum",
+          "default": "\"halfblock\"",
+          "description": "Default image rasterization mode inside preview cards.",
+          "values": [
+            "halfblock",
+            "quadrant"
           ]
         }
       ]

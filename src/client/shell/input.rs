@@ -327,6 +327,7 @@ impl ClientShellState {
                 }
                 RawInputEvent::OuterFocusLost => {
                     outcome.repaint |= self.clear_link_hover();
+                    outcome.repaint |= self.clear_preview_transient();
                     self.outer_focused = Some(false);
                     self.release_input_leases(&mut outcome);
                     outcome
@@ -632,6 +633,9 @@ impl ClientShellState {
         }
         if self.overlay.is_some() {
             self.route_overlay_key(key, outcome);
+            return None;
+        }
+        if self.handle_preview_key(key, outcome) {
             return None;
         }
         if matches!(key.code, KeyCode::Modifier(_)) {

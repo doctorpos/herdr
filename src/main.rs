@@ -41,6 +41,7 @@ mod plugin_command;
 mod plugin_installations;
 mod plugin_paths;
 mod popup_size;
+mod preview;
 mod product_announcements;
 mod protocol;
 mod pty;
@@ -175,6 +176,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # rename_pane = "prefix+shift+p"
 # edit_scrollback = "prefix+e"
 # clear_pane = ""                  # unbound; e.g. "prefix+ctrl+k"
+# preview_picker = ["prefix+i", "f8"]
 # focus_pane_left = "prefix+h"
 # focus_pane_down = "prefix+j"
 # focus_pane_up = "prefix+k"
@@ -393,6 +395,17 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # By default, droid is muted.
 # [ui.sound.agents]
 # droid = "off"
+
+# Wikipedia-style floating preview cards for files, images, and agent attachments
+[ui.preview]
+# enabled = true
+# trigger = "hover"          # hover | ctrl_hover | click | off
+# hover_delay_ms = 250
+# close_delay_ms = 350
+# max_width = 78
+# max_height = 24
+# images = true
+# image_mode = "halfblock"   # halfblock | quadrant
 
 [session]
 # Resume supported AI-agent panes into their native conversation sessions after

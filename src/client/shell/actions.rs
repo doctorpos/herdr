@@ -169,6 +169,12 @@ impl ClientShellState {
                     }
                     return;
                 }
+                if action == crate::input::KeybindAction::PreviewPicker {
+                    if self.toggle_preview_picker() {
+                        outcome.repaint = true;
+                    }
+                    return;
+                }
                 if self.handle_endpoint_navigation(action, outcome) {
                     return;
                 }

@@ -642,6 +642,16 @@ impl ClientShellState {
         if let Some(bar) = mode_bar {
             occlusion.cover(bar);
         }
+        if self.overlay.is_none() {
+            Self::render_preview_into(
+                &mut self.preview,
+                self.config.preview,
+                &self.config.palette,
+                &mut frame,
+                layout.pane_surface,
+                &mut occlusion,
+            );
+        }
         if let Some(overlay) = self.overlay.as_ref() {
             let mut composed = frame.to_ratatui_buffer()?;
             let cursor = if let ClientShellOverlay::ContextMenu(menu) = overlay {

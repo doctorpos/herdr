@@ -135,6 +135,60 @@ pub enum HostCursorModeConfig {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewTriggerConfig {
+    #[default]
+    Hover,
+    CtrlHover,
+    Click,
+    Off,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PreviewImageModeConfig {
+    #[default]
+    HalfBlock,
+    Quadrant,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct PreviewConfig {
+    /// Enable Wikipedia-style floating preview cards for files, images, and links. Default: true.
+    pub enabled: bool,
+    /// Pointer trigger mode: "hover", "ctrl_hover", "click", or "off". Default: "hover".
+    pub trigger: PreviewTriggerConfig,
+    /// Milliseconds to wait before opening a hovered preview card. Default: 250.
+    pub hover_delay_ms: u64,
+    /// Grace period in milliseconds while moving the pointer from text into the card. Default: 350.
+    pub close_delay_ms: u64,
+    /// Maximum width in cells for the compact floating preview card. Default: 78.
+    pub max_width: u16,
+    /// Maximum height in cells for the compact floating preview card. Default: 24.
+    pub max_height: u16,
+    /// Render inline 24-bit images inside preview cards. Default: true.
+    pub images: bool,
+    /// Default image rasterization mode: "halfblock" or "quadrant". Default: "halfblock".
+    pub image_mode: PreviewImageModeConfig,
+}
+
+impl Default for PreviewConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            trigger: PreviewTriggerConfig::Hover,
+            hover_delay_ms: 250,
+            close_delay_ms: 350,
+            max_width: 78,
+            max_height: 24,
+            images: true,
+            image_mode: PreviewImageModeConfig::HalfBlock,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SidebarCollapsedModeConfig {
     #[default]
@@ -412,6 +466,8 @@ pub struct KeysConfig {
     pub clear_pane: BindingConfig,
     /// Enter keyboard copy mode for the focused pane. Default: "prefix+[".
     pub copy_mode: BindingConfig,
+    /// Open the interactive file/image preview picker. Default: ["prefix+i", "f8"].
+    pub preview_picker: BindingConfig,
     /// Focus the pane to the left. Default: "prefix+h".
     pub focus_pane_left: BindingConfig,
     /// Focus the pane below. Default: "prefix+j".
@@ -550,6 +606,8 @@ pub(crate) struct KeysConfigOverlay {
     #[serde(skip_serializing_if = "Option::is_none")]
     copy_mode: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    preview_picker: Option<BindingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     focus_pane_left: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     focus_pane_down: Option<BindingConfig>,
@@ -682,6 +740,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(edit_scrollback);
         apply_field!(clear_pane);
         apply_field!(copy_mode);
+        apply_field!(preview_picker);
         apply_field!(focus_pane_left);
         apply_field!(focus_pane_down);
         apply_field!(focus_pane_up);
@@ -787,6 +846,7 @@ impl KeysConfig {
         copy_effective_action_field!(edit_scrollback, keybinds.edit_scrollback);
         copy_effective_action_field!(clear_pane, keybinds.clear_pane);
         copy_effective_action_field!(copy_mode, keybinds.copy_mode);
+        copy_effective_action_field!(preview_picker, keybinds.preview_picker);
         copy_effective_action_field!(focus_pane_left, keybinds.focus_pane_left);
         copy_effective_action_field!(focus_pane_down, keybinds.focus_pane_down);
         copy_effective_action_field!(focus_pane_up, keybinds.focus_pane_up);
@@ -1007,6 +1067,8 @@ pub struct UiConfig {
     pub toast: ToastConfig,
     /// Play sounds when agents change state in background workspaces.
     pub sound: SoundConfig,
+    /// Wikipedia-style floating preview cards for files, images, and agent attachments.
+    pub preview: PreviewConfig,
 }
 
 /// Cursor shape (DECSCUSR) used for the forced IME anchor.
@@ -1159,6 +1221,7 @@ impl Default for KeysConfig {
             edit_scrollback: BindingConfig::one("prefix+e"),
             clear_pane: BindingConfig::default(),
             copy_mode: BindingConfig::one("prefix+["),
+            preview_picker: BindingConfig::Many(vec!["prefix+i".into(), "f8".into()]),
             focus_pane_left: BindingConfig::one("prefix+h"),
             focus_pane_down: BindingConfig::one("prefix+j"),
             focus_pane_up: BindingConfig::one("prefix+k"),
@@ -1230,6 +1293,7 @@ impl Default for UiConfig {
             accent: "cyan".into(),
             toast: ToastConfig::default(),
             sound: SoundConfig::default(),
+            preview: PreviewConfig::default(),
         }
     }
 }
