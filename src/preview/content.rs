@@ -282,7 +282,7 @@ fn load_directory_preview(dir: &Path) -> PreviewDocument {
         });
         lines.push(PreviewLine {
             spans: vec![PreviewSpan {
-                text: "📁 ../".into(),
+                text: "▸ ../".into(),
                 style: PreviewTokenStyle::DirectoryEntry,
                 link_index: Some(idx),
             }],
@@ -293,11 +293,11 @@ fn load_directory_preview(dir: &Path) -> PreviewDocument {
     for (is_dir, name, path, size) in entries {
         let idx = links.len();
         let icon = if is_dir {
-            "📁 "
+            "▸ "
         } else if is_image_extension(&path) {
-            "🖼 "
+            "◈ "
         } else {
-            "📄 "
+            "· "
         };
         let display_name = if is_dir {
             format!("{name}/")
@@ -696,9 +696,9 @@ fn parse_markdown_inline(
                                 .or_else(|| resolve_candidate_token(dest_raw, base_dir));
                             let display = if is_img {
                                 if label_raw.is_empty() {
-                                    format!("🖼 {dest_raw}")
+                                    format!("[IMG] {dest_raw}")
                                 } else {
-                                    format!("🖼 {label_raw}")
+                                    format!("[IMG] {label_raw}")
                                 }
                             } else if label_raw.is_empty() {
                                 dest_raw.to_owned()

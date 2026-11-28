@@ -112,10 +112,11 @@ fn wikipedia_hover_opens_card_allows_scroll_and_recursive_navigation() {
     assert!(outcome.repaint, "hovering a file should paint underline feedback");
     assert!(state.preview.card.is_none(), "card waits for hover delay");
 
-    // 2. Advance past 250ms hover delay -> card opens automatically.
+    // 2. Advance past 250ms hover delay -> compact Wikipedia card opens without sidebar.
     let deadline = state.preview_next_deadline().expect("hover deadline");
     assert!(state.tick_preview(deadline + Duration::from_millis(5)));
-    assert!(state.preview.card.is_some(), "card should open after hover delay");
+    let card = state.preview.card.as_ref().expect("card should open after hover delay");
+    assert!(!card.show_sidebar, "hover card should stay compact without sidebar");
 
     let frame = state.compose(106, 26).unwrap();
     let rendered = frame_text(&frame);
@@ -189,13 +190,13 @@ fn wikipedia_hover_opens_card_allows_scroll_and_recursive_navigation() {
         modifiers: KeyModifiers::NONE,
     })]);
     assert!(state.preview.card.is_some(), "pinned card stays open after outside click");
-    assert!(!state.preview.card.as_ref().unwrap().focused);
+    assert!(!state.preview.card.as_ref().unwrap().has_keyboard_focus());
 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn keyboard_f8_hint_picker_opens_png_and_supports_zoom_and_quadrant_toggle() {
+fn keyboard_f8_master_detail_inspector_browses_live_and_zooms_png() {
     let dir = std::env::temp_dir().join(format!(
         "herdr-wiki-preview-img-{}",
         std::process::id()
@@ -214,28 +215,46 @@ fn keyboard_f8_hint_picker_opens_png_and_supports_zoom_and_quadrant_toggle() {
     }
     std::fs::write(&img_path, &png_bytes).unwrap();
     let other_path = dir.join("readme.md");
-    std::fs::write(&other_path, "# Readme\n").unwrap();
+    std::fs::write(&other_path, "# Readme\nDetails inside readme.\n").unwrap();
 
-    let mut state = test_shell_with_lines(&dir, &["Artifacts: shot.png and readme.md"]);
+    // Put shot.png on a lower (more recent) line than readme.md, plus /dev/null noise.
+    let mut state = test_shell_with_lines(
+        &dir,
+        &[
+            "Older: readme.md and /dev/null",
+            "Latest artifact: shot.png",
+        ],
+    );
 
-    // Press F8 (no `[` or `PageUp` needed).
+    // Press F8 -> opens Master-Detail split card directly with latest file (`shot.png`) active!
     state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
         KeyCode::F(8),
         KeyModifiers::NONE,
     ))]);
-    assert!(state.preview.hints.is_some(), "F8 should enter hint mode with 2 files");
+    let card = state.preview.card.as_ref().expect("F8 opens Master-Detail card");
+    assert!(card.show_sidebar);
+    assert_eq!(card.entries.len(), 2, "/dev/null must be filtered out");
+    assert_eq!(card.doc.kind, crate::preview::PreviewKind::Image, "most recent file (shot.png) opens first");
 
-    // Press `a` to open `shot.png`.
+    // Down arrow previews `readme.md` live immediately without leaving the list.
     state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
-        KeyCode::Char('a'),
+        KeyCode::Down,
         KeyModifiers::NONE,
     ))]);
-    assert!(state.preview.hints.is_none());
-    let card = state.preview.card.as_ref().expect("image card open");
-    assert_eq!(card.doc.kind, crate::preview::PreviewKind::Image);
-    assert_eq!(card.image_mode, crate::preview::ImageRenderMode::HalfBlock);
+    assert_eq!(
+        state.preview.card.as_ref().unwrap().doc.kind,
+        crate::preview::PreviewKind::Markdown
+    );
 
-    // Zoom in (`+`) and toggle to quadrant (`m`).
+    // Up arrow returns to `shot.png`, Enter focuses right viewer, `+` zooms, `m` toggles quadrant.
+    state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
+        KeyCode::Up,
+        KeyModifiers::NONE,
+    ))]);
+    state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+    ))]);
     state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
         KeyCode::Char('+'),
         KeyModifiers::NONE,
@@ -251,6 +270,7 @@ fn keyboard_f8_hint_picker_opens_png_and_supports_zoom_and_quadrant_toggle() {
     let frame = state.compose(106, 26).unwrap();
     let rendered = frame_text(&frame);
     assert!(rendered.contains("shot.png"));
+    assert!(rendered.contains("readme.md"));
     assert!(rendered.contains("quadrant"));
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -272,12 +292,10 @@ fn agent_tray_open_seq_triggers_preview_card_automatically() {
     let tray_dir = resolve_tray_dir();
     let _ = crate::preview::clear_tray(&tray_dir, &pane_id);
 
-    // Prime tray poll baseline.
     let t0 = Instant::now();
     state.tick_preview(t0);
     assert!(state.preview.card.is_none());
 
-    // Agent runs `herdr preview open report.md --title "QA Report"`.
     push_tray_item(
         &tray_dir,
         &pane_id,
@@ -290,7 +308,6 @@ fn agent_tray_open_seq_triggers_preview_card_automatically() {
     )
     .unwrap();
 
-    // Next tick detects open_seq change and opens card automatically!
     assert!(state.tick_preview(t0 + Duration::from_millis(300)));
     let card = state.preview.card.as_ref().expect("auto-opened tray card");
     assert!(card.pinned);

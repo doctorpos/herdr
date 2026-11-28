@@ -176,11 +176,21 @@ pub(crate) fn scan_pane_references(
         }
     }
 
-    // Sort top-to-bottom, left-to-right for predictable keyboard hints.
+    // Sort bottom-to-top (most recent chat output first), then left-to-right,
+    // and deduplicate identical canonical paths keeping the most recent occurrence.
     results.sort_by_key(|item| {
         let (col, row) = item.anchor_cell();
-        (row, col)
+        (std::cmp::Reverse(row), col)
     });
+    let mut seen_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
+    results.retain(|item| {
+        let key = match &item.target {
+            PreviewTarget::File { path, .. } => path.display().to_string(),
+            PreviewTarget::Url(url) => url.clone(),
+        };
+        seen_paths.insert(key)
+    });
+    results.truncate(max_items);
     results
 }
 
@@ -665,7 +675,11 @@ pub(crate) fn resolve_local_path(raw: &str, cwd: Option<&Path>) -> Option<PathBu
     };
 
     if expanded.exists() {
-        return Some(expanded.canonicalize().unwrap_or(expanded));
+        let canonical = expanded.canonicalize().unwrap_or(expanded);
+        if is_noise_system_path(&canonical) {
+            return None;
+        }
+        return Some(canonical);
     }
 
     // Handle git diff prefixes `a/...` and `b/...`.
@@ -673,12 +687,29 @@ pub(crate) fn resolve_local_path(raw: &str, cwd: Option<&Path>) -> Option<PathBu
         if let Some(base) = cwd {
             let alt = base.join(stripped);
             if alt.exists() {
-                return Some(alt.canonicalize().unwrap_or(alt));
+                let canonical = alt.canonicalize().unwrap_or(alt);
+                if is_noise_system_path(&canonical) {
+                    return None;
+                }
+                return Some(canonical);
             }
         }
     }
 
     None
+}
+
+fn is_noise_system_path(path: &Path) -> bool {
+    let s = path.to_string_lossy();
+    s == "/"
+        || s.starts_with("/dev/")
+        || s == "/dev"
+        || s.starts_with("/proc/")
+        || s == "/proc"
+        || s.starts_with("/sys/")
+        || s == "/sys"
+        || s.starts_with("/run/")
+        || s == "/run"
 }
 
 fn percent_decode(input: &str) -> String {

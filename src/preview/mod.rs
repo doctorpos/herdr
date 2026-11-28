@@ -17,8 +17,7 @@ pub(crate) use detect::{
 };
 pub(crate) use image_render::{render_image_grid, ImageRenderMode};
 pub(crate) use tray::{
-    clear_tray, load_tray, push_tray_item, resolve_tray_dir, tray_mtime, PreviewTray,
-    PreviewTrayItem,
+    clear_tray, load_tray, push_tray_item, resolve_tray_dir, tray_mtime, PreviewTrayItem,
 };
 
 /// Describes a navigable location inside the preview history stack.
