@@ -79,8 +79,11 @@ fn frame_text(frame: &FrameData) -> String {
     out
 }
 
+static TRAY_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn wikipedia_hover_opens_card_allows_scroll_and_recursive_navigation() {
+    let _tray_guard = TRAY_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!(
         "herdr-wiki-preview-e2e-{}",
         std::process::id()
@@ -99,6 +102,9 @@ fn wikipedia_hover_opens_card_allows_scroll_and_recursive_navigation() {
     std::fs::write(&parent, &parent_body).unwrap();
 
     let mut state = test_shell_with_lines(&dir, &["Open notes.md to inspect"]);
+    if let Some(pane_id) = state.focused_pane_id() {
+        let _ = crate::preview::clear_tray(&resolve_tray_dir(), &pane_id);
+    }
     let pane_rect = state.hits.panes[0].inner_rect;
 
     // 1. Move pointer over `notes.md` (pure hover, no Ctrl needed).
@@ -197,6 +203,7 @@ fn wikipedia_hover_opens_card_allows_scroll_and_recursive_navigation() {
 
 #[test]
 fn keyboard_f8_master_detail_inspector_browses_live_and_zooms_png() {
+    let _tray_guard = TRAY_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!(
         "herdr-wiki-preview-img-{}",
         std::process::id()
@@ -225,6 +232,9 @@ fn keyboard_f8_master_detail_inspector_browses_live_and_zooms_png() {
             "Latest artifact: shot.png",
         ],
     );
+    if let Some(pane_id) = state.focused_pane_id() {
+        let _ = crate::preview::clear_tray(&resolve_tray_dir(), &pane_id);
+    }
 
     // Press F8 -> opens Master-Detail split card directly with latest file (`shot.png`) active!
     state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
@@ -278,6 +288,7 @@ fn keyboard_f8_master_detail_inspector_browses_live_and_zooms_png() {
 
 #[test]
 fn agent_tray_open_seq_triggers_preview_card_automatically() {
+    let _tray_guard = TRAY_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!(
         "herdr-wiki-preview-tray-e2e-{}",
         std::process::id()
