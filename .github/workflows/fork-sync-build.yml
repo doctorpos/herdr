@@ -1,0 +1,164 @@
+name: Fork Sync & Release Build
+
+on:
+  schedule:
+    # Daily sync with upstream herdrdev/herdr at 06:00 UTC
+    - cron: "0 6 * * *"
+  push:
+    branches:
+      - wiki-preview-release
+      - feat/wiki-preview-cards
+  workflow_dispatch:
+    inputs:
+      sync_upstream:
+        description: "Sync upstream herdrdev/herdr:master and rebase feat/wiki-preview-cards"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  RUST_TOOLCHAIN_VERSION: 1.96.1
+  ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
+  ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
+
+concurrency:
+  group: fork-sync-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync-upstream:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.sync_upstream)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout fork with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sync upstream master and rebase feat/wiki-preview-cards
+        run: |
+          git config user.name "doctorpos"
+          git config user.email "299732140+doctorpos@users.noreply.github.com"
+          git remote add upstream https://github.com/herdrdev/herdr.git
+          git fetch upstream master --tags
+          git fetch origin master feat/wiki-preview-cards wiki-preview-release
+
+          # Fast-forward fork master to upstream master
+          git checkout -B master upstream/master
+          git push origin master
+
+          # Rebase clean PR feature branch onto latest upstream/master
+          git checkout -B feat/wiki-preview-cards origin/feat/wiki-preview-cards
+          git rebase upstream/master
+          git push --force-with-lease origin feat/wiki-preview-cards
+
+          # Rebase wiki-preview-release (workflow commit) onto rebased feature branch
+          git checkout -B wiki-preview-release origin/wiki-preview-release
+          git rebase feat/wiki-preview-cards
+          git push --force-with-lease origin wiki-preview-release
+
+  build-linux-release:
+    needs: [sync-upstream]
+    if: always() && (needs.sync-upstream.result == 'success' || needs.sync-upstream.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout latest wiki-preview-release
+        uses: actions/checkout@v4
+        with:
+          ref: wiki-preview-release
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN_VERSION }}
+          components: rustfmt,clippy
+
+      - name: Restore Zig 0.16.0
+        id: zig-compiler
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/herdr-zig-0.16.0
+          key: zig-compiler-v1-${{ runner.os }}-${{ runner.arch }}-0.16.0
+
+      - name: Install Zig 0.16.0
+        if: steps.zig-compiler.outputs.cache-hit != 'true'
+        uses: vercel-labs/setup-zig@v1.0.2
+        with:
+          version: 0.16.0
+
+      - name: Stabilize Zig path
+        env:
+          ZIG_RESTORED: ${{ steps.zig-compiler.outputs.cache-hit }}
+        run: |
+          stable_zig="$RUNNER_TEMP/herdr-zig-0.16.0"
+          if [ "$ZIG_RESTORED" != "true" ]; then
+            mv "$(dirname "$(command -v zig)")" "$stable_zig"
+          fi
+          echo "$stable_zig" >> "$GITHUB_PATH"
+          echo "ZIG=$stable_zig/zig" >> "$GITHUB_ENV"
+
+      - name: Cache Cargo and Zig build outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+            .zig-cache
+          key: fork-linux-u2404-v1-${{ hashFiles('Cargo.lock', 'vendor/libghostty-vt.vendor.json') }}
+          restore-keys: |
+            fork-linux-u2404-v1-
+
+      - name: Verify contracts and preview test suite
+        run: |
+          python3 -m unittest scripts.test_ui_hot_path_architecture scripts.test_config_reference_check
+          cargo test --locked --bin herdr preview
+          cargo test --locked --bin herdr link_hover
+          cargo test --locked --bin herdr surface_patch
+
+      - name: Build optimized Linux x86_64 binary
+        run: |
+          cargo build --release --locked
+          cp target/release/herdr herdr-linux-x86_64
+          sha256sum herdr-linux-x86_64 > herdr-linux-x86_64.sha256
+          ./herdr-linux-x86_64 --version
+          ./herdr-linux-x86_64 preview --help
+
+      - name: ABI gate (GLIBC <= 2.39 and dynamic link check)
+        run: |
+          set -euo pipefail
+          max_glibc="$(readelf -V herdr-linux-x86_64 | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 1 || true)"
+          echo "herdr-linux-x86_64 max glibc: ${max_glibc:-none}"
+          if [ -n "$max_glibc" ]; then
+            ver="${max_glibc#GLIBC_}"
+            if [ "$(printf '%s\n2.39\n' "$ver" | sort -V | tail -n 1)" != "2.39" ]; then
+              echo "ERROR: herdr-linux-x86_64 requires $max_glibc (> GLIBC_2.39)" >&2
+              exit 1
+            fi
+          fi
+          if ldd herdr-linux-x86_64 | grep -q 'not found'; then
+            ldd herdr-linux-x86_64 >&2
+            exit 1
+          fi
+
+      - name: Publish rolling release wiki-preview-latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          NOTES="Automatic build from doctorpos/herdr (commit ${SHORT_SHA}) synced with herdrdev/herdr + Wikipedia-style floating preview cards."
+          if gh release view wiki-preview-latest >/dev/null 2>&1; then
+            gh release upload wiki-preview-latest herdr-linux-x86_64 herdr-linux-x86_64.sha256 --clobber
+            gh release edit wiki-preview-latest --notes "$NOTES" --latest
+          else
+            gh release create wiki-preview-latest herdr-linux-x86_64 herdr-linux-x86_64.sha256 \
+              --title "Herdr Wiki Preview (rolling build)" \
+              --notes "$NOTES" \
+              --latest
+          fi
